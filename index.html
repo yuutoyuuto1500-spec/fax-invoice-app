@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>廃棄物報告 PDFかんたん処理</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif;
+    margin: 0; background: #f2f5f9; color: #1a2733;
+  }
+  header {
+    background: #1c4e80; color: #fff; padding: 14px 20px;
+  }
+  header h1 { margin: 0; font-size: 20px; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: .85; }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+  .steps {
+    background: #fff; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px;
+    font-size: 14px; line-height: 1.9; border: 1px solid #dde5ee;
+  }
+  .steps b { color: #1c4e80; }
+  #dropzone {
+    border: 3px dashed #8fb0d1; border-radius: 12px; background: #fff;
+    padding: 36px 20px; text-align: center; cursor: pointer; transition: background .15s;
+  }
+  #dropzone.drag { background: #e3eefb; border-color: #1c4e80; }
+  #dropzone .big { font-size: 18px; font-weight: bold; margin-bottom: 6px; }
+  #dropzone .small { font-size: 13px; color: #5a6b7c; }
+  #pickBtn {
+    margin-top: 12px; font-size: 16px; padding: 10px 26px; border-radius: 8px;
+    border: none; background: #1c4e80; color: #fff; cursor: pointer;
+  }
+  .stampbar {
+    background: #fff; border: 1px solid #dde5ee; border-radius: 10px;
+    padding: 10px 16px; margin-top: 16px; font-size: 14px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .stampbar b { color: #1c4e80; }
+  .stampbar label { display: flex; align-items: center; gap: 6px; }
+  .stampbar input[type="text"] {
+    font-size: 15px; padding: 6px 8px; width: 120px;
+    border: 1px solid #b6c4d3; border-radius: 6px;
+  }
+  .stampbar input[type="color"] { width: 42px; height: 32px; border: none; padding: 0; cursor: pointer; }
+  .stampbar input[type="range"] { width: 140px; }
+  .stampbar .preview { height: 26px; display: block; }
+  .filecard {
+    background: #fff; border: 1px solid #dde5ee; border-radius: 12px;
+    padding: 16px; margin-top: 16px;
+  }
+  .filecard h2 { margin: 0 0 4px; font-size: 16px; color: #1c4e80; word-break: break-all; }
+  .autonote {
+    font-size: 13px; background: #fff7e0; border: 1px solid #eedb9a;
+    border-radius: 6px; padding: 6px 10px; margin: 8px 0; display: inline-block;
+  }
+  .namerow { margin: 10px 0; font-size: 14px; }
+  .namerow input {
+    font-size: 16px; padding: 8px 10px; width: min(420px, 90%);
+    border: 1px solid #b6c4d3; border-radius: 6px;
+  }
+  .namerow .ext { color: #5a6b7c; margin-left: 4px; }
+  .pages { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
+  .pagebox { width: 300px; max-width: 100%; }
+  .pagewrap {
+    position: relative; border: 1px solid #c8d4e0; border-radius: 6px; overflow: hidden;
+    cursor: crosshair; background: #fafafa;
+  }
+  .pagewrap canvas { display: block; width: 100%; height: auto; }
+  .pagewrap.deleted { cursor: default; }
+  .delcover {
+    position: absolute; inset: 0; background: rgba(120,130,140,.72);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 20px; font-weight: bold; letter-spacing: 2px;
+  }
+  .stampmark {
+    position: absolute; transform: translate(-50%, -50%);
+    pointer-events: none; width: 16%;
+  }
+  .stampmark img { width: 100%; display: block; }
+  .pagebtns { margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .pagebtns button {
+    font-size: 13px; padding: 6px 12px; border-radius: 6px; cursor: pointer;
+    border: 1px solid #b6c4d3; background: #fff;
+  }
+  .pagebtns button.on { background: #c0392b; color: #fff; border-color: #c0392b; }
+  .hint { font-size: 13px; color: #5a6b7c; margin-top: 8px; }
+  .saverow { margin-top: 14px; }
+  .saverow button, #saveAll {
+    font-size: 16px; font-weight: bold; padding: 12px 28px; border-radius: 8px;
+    border: none; background: #2e7d32; color: #fff; cursor: pointer;
+  }
+  #saveAllRow { text-align: center; margin: 22px 0 40px; display: none; }
+  #saveAll { font-size: 18px; padding: 14px 40px; }
+  footer { text-align: center; font-size: 12px; color: #7b8a99; padding: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>廃棄物報告 PDFかんたん処理</h1>
+  <p>ファイルはこのパソコンの中だけで処理されます。どこにも送信されません。</p>
+</header>
+<main>
+  <div class="steps">
+    <b>使い方:</b>
+    <b>1.</b> 請求書のPDFを下の枠に入れる(3つまとめてOK)
+    <b>2.</b> いらないページ(FAXの送信案内)が消えているか確認
+    <b>3.</b> 札幌第一清掃の請求書は、備考欄のあたりをクリックして「医療系」スタンプを置く
+    <b>4.</b> ファイル名を確認して保存
+  </div>
+
+  <div id="dropzone">
+    <div class="big">ここにPDFをドラッグ&ドロップ</div>
+    <div class="small">またはボタンでファイルを選択</div>
+    <button id="pickBtn" type="button">ファイルを選ぶ</button>
+    <input type="file" id="fileInput" accept="application/pdf,.pdf" multiple hidden>
+  </div>
+
+  <div class="stampbar">
+    <b>スタンプ設定:</b>
+    <label>文字 <input type="text" id="stampText" value="医療系" maxlength="10"></label>
+    <label>色 <input type="color" id="stampColor" value="#c0392b"></label>
+    <label>大きさ <input type="range" id="stampSize" min="8" max="32" value="16"></label>
+    <label>見本: <img class="preview" id="stampPreview" alt="スタンプ見本"></label>
+  </div>
+
+  <div id="cards"></div>
+
+  <div id="saveAllRow"><button id="saveAll" type="button">すべて保存する</button></div>
+</main>
+<footer>廃棄物報告 PDFかんたん処理(試作版) - 困ったら勇斗に連絡</footer>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+const files = [];   // {id, origName, bytes, deleted:Set, stamp:{page,relX,relY}|null, card}
+let nextId = 1;
+
+// ---- スタンプ画像(文字・色・大きさは設定欄で変更可) ----
+const stampCfg = { text: "医療系", color: "#c0392b", widthFrac: 0.16 };
+let stampDataUrl = null, stampBytes = null, stampRatio = 0.35;
+function buildStamp() {
+  const text = stampCfg.text.trim() || "医療系";
+  const c = document.createElement("canvas");
+  let ctx = c.getContext("2d");
+  const fs = 110;
+  const font = 'bold ' + fs + 'px "Hiragino Sans","Yu Gothic",Meiryo,sans-serif';
+  ctx.font = font;
+  const tw = Math.ceil(ctx.measureText(text).width);
+  c.width = tw + 24; c.height = fs + 24;
+  ctx = c.getContext("2d");
+  ctx.font = font;
+  ctx.fillStyle = stampCfg.color;
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 12, c.height / 2 + 6);
+  stampRatio = c.height / c.width;
+  stampDataUrl = c.toDataURL("image/png");
+  const bin = atob(stampDataUrl.split(",")[1]);
+  stampBytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) stampBytes[i] = bin.charCodeAt(i);
+  const pv = document.getElementById("stampPreview");
+  if (pv) pv.src = stampDataUrl;
+}
+buildStamp();
+
+function onStampSetting() {
+  stampCfg.text = document.getElementById("stampText").value;
+  stampCfg.color = document.getElementById("stampColor").value;
+  stampCfg.widthFrac = Number(document.getElementById("stampSize").value) / 100;
+  buildStamp();
+  files.forEach(f => refreshAll(f));
+}
+["stampText", "stampColor", "stampSize"].forEach(id =>
+  document.getElementById(id).addEventListener("input", onStampSetting));
+
+// ---- ファイル名の自動提案 ----
+function prevMonth() {
+  const m = new Date().getMonth(); // 0=1月
+  return m === 0 ? 12 : m;
+}
+function suggest(origName) {
+  const m = prevMonth();
+  if (/FAX転送|第一清掃/.test(origName))
+    return { name: "札幌第一清掃" + m + "月請求書", autoDeleteFirst: true,
+             note: "FAXの送信案内(1枚目)を自動で削除にしました。違っていたら取り消せます。" };
+  if (/エアウォーター|エア・ウォーター/.test(origName))
+    return { name: "エアウォーター物流" + m + "月請求書" };
+  if (/環境事業|札幌市/.test(origName))
+    return { name: "札幌市環境事業公社" + m + "月請求書" };
+  return { name: origName.replace(/\.pdf$/i, "") };
+}
+
+// ---- 取り込み ----
+const dz = document.getElementById("dropzone");
+const fi = document.getElementById("fileInput");
+document.getElementById("pickBtn").addEventListener("click", () => fi.click());
+dz.addEventListener("click", (e) => { if (e.target === dz || e.target.closest("#dropzone") && e.target.tagName !== "BUTTON") {} });
+fi.addEventListener("change", () => { addFiles(fi.files); fi.value = ""; });
+["dragenter", "dragover"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add("drag"); }));
+["dragleave", "drop"].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove("drag"); }));
+dz.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+
+async function addFiles(list) {
+  const items = Array.from(list); // FileListは後から空になり得るので先に配列へコピー
+  for (const file of items) {
+    if (!/\.pdf$/i.test(file.name)) { alert(file.name + " はPDFではないので飛ばしました"); continue; }
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      await addOne(file.name, bytes);
+    } catch (err) {
+      alert(file.name + " を読み込めませんでした: " + err.message);
+    }
+  }
+  document.getElementById("saveAllRow").style.display = files.length >= 2 ? "block" : "none";
+}
+
+async function addOne(origName, bytes) {
+  const sg = suggest(origName);
+  const f = { id: nextId++, origName, bytes, deleted: new Set(), stamp: null, sg };
+  files.push(f);
+
+  const card = document.createElement("div");
+  card.className = "filecard";
+  card.innerHTML =
+    '<h2>' + escapeHtml(origName) + '</h2>' +
+    (sg.note ? '<div class="autonote">' + sg.note + '</div>' : '') +
+    '<div class="namerow">保存する名前: <input type="text" value="' + escapeHtml(sg.name) + '"><span class="ext">.pdf</span></div>' +
+    '<div class="pages"></div>' +
+    '<div class="hint">ページの上をクリックすると「医療系」スタンプが置けます。もう一度クリックすると場所を移動、「スタンプを消す」で取り消しできます。</div>' +
+    '<div class="saverow"><button type="button">このファイルを保存</button></div>';
+  document.getElementById("cards").appendChild(card);
+  f.card = card;
+  f.nameInput = card.querySelector("input");
+  card.querySelector(".saverow button").addEventListener("click", () => savePdf(f));
+
+  // pdf.js でサムネイル描画(pdf.jsにはコピーを渡す。元bytesは保存用に温存)
+  const doc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+  const pagesDiv = card.querySelector(".pages");
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const vp = page.getViewport({ scale: 1 });
+    const scale = 600 / vp.width;
+    const vp2 = page.getViewport({ scale });
+    const canvas = document.createElement("canvas");
+    canvas.width = vp2.width; canvas.height = vp2.height;
+    // intent:"print" — ウィンドウが隠れていても描画が止まらないようにする
+    await page.render({ canvasContext: canvas.getContext("2d"), viewport: vp2, intent: "print" }).promise;
+
+    const box = document.createElement("div");
+    box.className = "pagebox";
+    const wrap = document.createElement("div");
+    wrap.className = "pagewrap";
+    wrap.appendChild(canvas);
+    box.appendChild(wrap);
+    const btns = document.createElement("div");
+    btns.className = "pagebtns";
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    btns.appendChild(delBtn);
+    const stampOffBtn = document.createElement("button");
+    stampOffBtn.type = "button";
+    stampOffBtn.textContent = "スタンプを消す";
+    stampOffBtn.style.display = "none";
+    btns.appendChild(stampOffBtn);
+    box.appendChild(btns);
+    pagesDiv.appendChild(box);
+
+    const pageIndex = i - 1;
+    const refresh = () => {
+      const isDel = f.deleted.has(pageIndex);
+      delBtn.textContent = isDel ? "削除を取り消す" : "このページを削除";
+      delBtn.className = isDel ? "on" : "";
+      wrap.classList.toggle("deleted", isDel);
+      let cover = wrap.querySelector(".delcover");
+      if (isDel && !cover) {
+        cover = document.createElement("div");
+        cover.className = "delcover";
+        cover.textContent = "削除します";
+        wrap.appendChild(cover);
+      } else if (!isDel && cover) cover.remove();
+      const hasStamp = f.stamp && f.stamp.page === pageIndex;
+      stampOffBtn.style.display = hasStamp ? "" : "none";
+      let mark = wrap.querySelector(".stampmark");
+      if (hasStamp) {
+        if (!mark) {
+          mark = document.createElement("div");
+          mark.className = "stampmark";
+          mark.innerHTML = '<img alt="スタンプ">';
+          wrap.appendChild(mark);
+        }
+        mark.querySelector("img").src = stampDataUrl;
+        mark.style.width = (stampCfg.widthFrac * 100) + "%";
+        mark.style.left = (f.stamp.relX * 100) + "%";
+        mark.style.top = (f.stamp.relY * 100) + "%";
+      } else if (mark) mark.remove();
+    };
+    f["refresh" + pageIndex] = refresh;
+
+    delBtn.addEventListener("click", () => {
+      if (f.deleted.has(pageIndex)) f.deleted.delete(pageIndex);
+      else f.deleted.add(pageIndex);
+      refresh();
+    });
+    stampOffBtn.addEventListener("click", () => { f.stamp = null; refreshAll(f); });
+    wrap.addEventListener("click", (e) => {
+      if (f.deleted.has(pageIndex)) return;
+      const r = wrap.getBoundingClientRect();
+      f.stamp = { page: pageIndex,
+                  relX: (e.clientX - r.left) / r.width,
+                  relY: (e.clientY - r.top) / r.height };
+      refreshAll(f);
+    });
+    if (sg.autoDeleteFirst && pageIndex === 0) f.deleted.add(0);
+    refresh();
+  }
+}
+
+function refreshAll(f) {
+  for (const k of Object.keys(f)) if (k.startsWith("refresh")) f[k]();
+}
+
+// ---- 保存(pdf-libでページ削除+スタンプ焼き込み) ----
+async function savePdf(f) {
+  try {
+    const keep = [];
+    const src = await PDFLib.PDFDocument.load(f.bytes);
+    for (let i = 0; i < src.getPageCount(); i++) if (!f.deleted.has(i)) keep.push(i);
+    if (keep.length === 0) { alert("全ページが削除になっています。残すページを選んでください。"); return; }
+    if (/第一清掃/.test(f.nameInput.value) && !f.stamp) {
+      if (!confirm("「医療系」スタンプがまだ置かれていません。このまま保存しますか?")) return;
+    }
+    const out = await PDFLib.PDFDocument.create();
+    const copied = await out.copyPages(src, keep);
+    copied.forEach(p => out.addPage(p));
+    if (f.stamp && !f.deleted.has(f.stamp.page)) {
+      const png = await out.embedPng(stampBytes);
+      const page = out.getPage(keep.indexOf(f.stamp.page));
+      const pw = page.getWidth(), ph = page.getHeight();
+      const w = pw * stampCfg.widthFrac, h = w * stampRatio;
+      page.drawImage(png, {
+        x: f.stamp.relX * pw - w / 2,
+        y: ph - f.stamp.relY * ph - h / 2,
+        width: w, height: h
+      });
+    }
+    const outBytes = await out.save();
+    const name = (f.nameInput.value.trim() || f.origName.replace(/\.pdf$/i, "")) + ".pdf";
+    const blob = new Blob([outBytes], { type: "application/pdf" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (err) {
+    alert("保存に失敗しました: " + err.message);
+  }
+}
+
+document.getElementById("saveAll").addEventListener("click", async () => {
+  for (const f of files) {
+    await savePdf(f);
+    await new Promise(r => setTimeout(r, 600));
+  }
+});
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+</script>
+</body>
+</html>

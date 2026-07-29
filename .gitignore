@@ -1,0 +1,10 @@
+# 実データ（病院の請求書）とLINEのスクショは公開リポジトリに含めない
+samples/
+materials/
+.DS_Store
+
+# 内部ドキュメント(業務情報を含むため公開しない)
+docs/
+CLAUDE.md
+ASSUMPTIONS.md
+DEVLOG.md
